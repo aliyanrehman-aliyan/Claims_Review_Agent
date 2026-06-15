@@ -1,5 +1,5 @@
 {
-  "name": "Long Form Content Agent",
-  "description": "A professional content operations workspace for managing long-form content projects with SEO, publishing workflows, calendars, and project-specific analytics.",
+  "name": "Compliance & Claims Review Agent",
+  "description": "A professional review workspace for checking claims, disclosures, prohibited language, compliance scores, and risk analysis across customer projects.",
   "requestFramePermissions": []
 }

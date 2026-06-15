@@ -1,81 +1,35 @@
 
 import React, { useState } from 'react';
-import { Project, PublishingMode } from '../types';
+import { Project } from '../types';
+import SectionInfo from '../components/SectionInfo';
 import { 
-  FolderKanban, 
-  Plus, 
   Globe, 
   MapPin, 
-  Tag, 
   Target, 
   ArrowRight, 
   Settings2, 
-  Trash2, 
   CheckCircle2, 
   Link, 
   Zap, 
   ShieldCheck, 
-  AlertCircle, 
+  AlertCircle,
   Loader2, 
   Key,
   Database,
-  X,
-  Type
+  X
 } from 'lucide-react';
 
 interface ProjectsPageProps {
   projects: Project[];
   activeProjectId: string;
   onSelect: (id: string) => void;
-  onAdd: (project: Project) => Promise<{ data?: any; error?: any }>;
   onUpdate: (project: Project) => void;
 }
 
-const ProjectsPage: React.FC<ProjectsPageProps> = ({ projects, activeProjectId, onSelect, onAdd, onUpdate }) => {
-  const [showAddModal, setShowAddModal] = useState(false);
+const ProjectsPage: React.FC<ProjectsPageProps> = ({ projects, activeProjectId, onSelect, onUpdate }) => {
   const [editingProject, setEditingProject] = useState<Project | null>(null);
   const [isTesting, setIsTesting] = useState(false);
-  const [isSaving, setIsSaving] = useState(false);
-  const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [testResult, setTestResult] = useState<{ success: boolean; message: string } | null>(null);
-
-  const [formData, setFormData] = useState({
-    name: '',
-    websiteUrl: '',
-    niche: '',
-    location: '',
-    tone: 'Professional',
-    tags: '',
-  });
-
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setIsSaving(true);
-    setErrorMsg(null);
-
-    const newProjectData: any = {
-      name: formData.name,
-      websiteUrl: formData.websiteUrl,
-      niche: formData.niche,
-      tone: formData.tone,
-      location: formData.location || 'Dubai, UAE',
-      categories: ['Uncategorized'],
-      tags: formData.tags.split(',').map(t => t.trim()).filter(t => t !== ''),
-      createdAt: new Date().toISOString().split('T')[0],
-      publishingMode: 'supabase_shared'
-    };
-
-    const result = await onAdd(newProjectData as Project);
-
-    if (result.error) {
-      setErrorMsg(result.error.message || "Failed to create project. This URL may already be registered.");
-      setIsSaving(false);
-    } else {
-      setIsSaving(false);
-      setShowAddModal(false);
-      setFormData({ name: '', websiteUrl: '', niche: '', location: '', tone: 'Professional', tags: '' });
-    }
-  };
 
   const handleUpdateProjectSettings = (e: React.FormEvent) => {
     e.preventDefault();
@@ -94,30 +48,26 @@ const ProjectsPage: React.FC<ProjectsPageProps> = ({ projects, activeProjectId, 
     await new Promise(resolve => setTimeout(resolve, 1500));
 
     if (editingProject.publishingMode === 'supabase_shared') {
-      setTestResult({ success: true, message: 'Supabase shared connection validated. Post ID tracking is active.' });
+      setTestResult({ success: true, message: 'Supabase shared connection validated. Review ID tracking is ready for ag_claims_review.' });
     } else {
-      setTestResult({ success: true, message: 'Email delivery selected. Completed posts will be prepared for inbox review.' });
+      setTestResult({ success: true, message: 'Email delivery selected. Completed reports will be prepared for inbox review.' });
     }
     setIsTesting(false);
   };
 
   return (
     <div className="space-y-8 max-w-6xl mx-auto animate-in fade-in duration-500">
-      <div className="flex items-center justify-between">
+      <div>
         <div>
-          <h2 className="text-2xl font-bold text-slate-800">Your Projects</h2>
-          <p className="text-slate-500">Manage multiple blog entities and their specific configurations</p>
+          <div className="flex items-center gap-2">
+            <h2 className="text-2xl font-bold text-slate-800">Your Projects</h2>
+            <SectionInfo
+              label="Your Projects"
+              description="Choose the project you want to review, or open settings to update its compliance setup."
+            />
+          </div>
+          <p className="text-slate-500">Manage compliance review projects and their specific configurations</p>
         </div>
-        <button 
-          onClick={() => {
-            setErrorMsg(null);
-            setShowAddModal(true);
-          }}
-          className="bg-indigo-600 text-white px-5 py-2.5 rounded-xl font-bold flex items-center gap-2 hover:bg-indigo-700 shadow-lg shadow-indigo-200 transition-all hover:-translate-y-0.5"
-        >
-          <Plus className="w-5 h-5" />
-          Add New Project
-        </button>
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
@@ -183,7 +133,7 @@ const ProjectsPage: React.FC<ProjectsPageProps> = ({ projects, activeProjectId, 
                   activeProjectId === project.id ? 'text-indigo-600' : 'text-slate-400 group-hover:text-indigo-600'
                 }`}
               >
-                Go to Posts <ArrowRight className="w-4 h-4" />
+                Go to Review Center <ArrowRight className="w-4 h-4" />
               </button>
             </div>
           </div>
@@ -200,13 +150,19 @@ const ProjectsPage: React.FC<ProjectsPageProps> = ({ projects, activeProjectId, 
                   <div className="bg-indigo-100 p-2.5 rounded-2xl">
                     <Settings2 className="w-6 h-6 text-indigo-600" />
                   </div>
-                  <h3 className="text-2xl font-bold text-slate-800">{editingProject.name} Settings</h3>
+                  <div className="flex items-center gap-2">
+                    <h3 className="text-2xl font-bold text-slate-800">{editingProject.name} Settings</h3>
+                    <SectionInfo
+                      label="Project Settings"
+                      description="Update the basic details and review preferences for this project."
+                    />
+                  </div>
                 </div>
                 <button onClick={() => setEditingProject(null)} className="p-2 hover:bg-slate-50 rounded-full text-slate-400">
                   <X className="w-6 h-6" />
                 </button>
               </div>
-              <p className="text-slate-500 text-sm">Configure project details and publishing connectors.</p>
+              <p className="text-slate-500 text-sm">Configure project details and review settings.</p>
             </div>
 
             <form onSubmit={handleUpdateProjectSettings} className="p-10 pt-0 space-y-8 max-h-[70vh] overflow-y-auto custom-scrollbar">
@@ -243,7 +199,7 @@ const ProjectsPage: React.FC<ProjectsPageProps> = ({ projects, activeProjectId, 
 
               {/* Connector Config */}
               <div className="space-y-4">
-                <label className="text-xs font-black text-slate-400 uppercase tracking-widest block">Publishing Strategy</label>
+                <label className="text-xs font-black text-slate-400 uppercase tracking-widest block">Review Strategy</label>
                 <div className="grid grid-cols-2 gap-4">
                   <button
                     type="button"
@@ -259,7 +215,7 @@ const ProjectsPage: React.FC<ProjectsPageProps> = ({ projects, activeProjectId, 
                     </div>
                     <div>
                       <div className="font-bold text-slate-800 text-sm">Supabase Shared</div>
-                      <div className="text-xs text-slate-400 leading-tight mt-1">Website reads directly from this database.</div>
+                      <div className="text-xs text-slate-400 leading-tight mt-1">Review records are prepared for the shared schema.</div>
                     </div>
                   </button>
 
@@ -277,7 +233,7 @@ const ProjectsPage: React.FC<ProjectsPageProps> = ({ projects, activeProjectId, 
                     </div>
                     <div>
                       <div className="font-bold text-slate-800 text-sm">Email Delivery</div>
-                      <div className="text-xs text-slate-400 leading-tight mt-1">Completed posts are prepared for inbox review.</div>
+                      <div className="text-xs text-slate-400 leading-tight mt-1">Completed reports are prepared for inbox review.</div>
                     </div>
                   </button>
                 </div>
@@ -350,128 +306,6 @@ const ProjectsPage: React.FC<ProjectsPageProps> = ({ projects, activeProjectId, 
                     Save Changes
                   </button>
                 </div>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
-
-      {showAddModal && (
-        <div className="fixed inset-0 bg-slate-900/40 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-          <div className="bg-white rounded-3xl w-full max-w-lg shadow-2xl overflow-hidden animate-in zoom-in-95 duration-200">
-            <div className="p-8 border-b border-slate-50 flex items-center justify-between">
-              <div>
-                <h3 className="text-2xl font-bold text-slate-800">Create Project</h3>
-                <p className="text-slate-500 text-xs mt-1">Add a new website to Long Form Content Agent</p>
-              </div>
-              <button onClick={() => setShowAddModal(false)} className="p-2 hover:bg-slate-50 rounded-full text-slate-400 transition-colors">
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-            <form onSubmit={handleSubmit} className="p-8 space-y-5">
-              
-              {errorMsg && (
-                <div className="p-4 bg-rose-50 border border-rose-100 rounded-2xl flex items-start gap-3 text-rose-600 animate-in fade-in slide-in-from-top-2">
-                  <AlertCircle className="w-5 h-5 shrink-0 mt-0.5" />
-                  <div className="text-xs font-bold leading-relaxed">{errorMsg}</div>
-                </div>
-              )}
-
-              <div className="space-y-2">
-                <label className="text-xs font-black text-slate-400 uppercase tracking-widest block ml-1">Project Name</label>
-                <input 
-                  required
-                  disabled={isSaving}
-                  className="w-full px-5 py-3 bg-white border border-slate-200 rounded-2xl outline-none focus:ring-4 focus:ring-indigo-500/5 focus:border-indigo-500 transition-all text-slate-900 placeholder:text-slate-400 disabled:opacity-50"
-                  placeholder="e.g. HealthOne UAE"
-                  value={formData.name}
-                  onChange={e => setFormData({...formData, name: e.target.value})}
-                />
-              </div>
-              <div className="space-y-2">
-                <label className="text-xs font-black text-slate-400 uppercase tracking-widest block ml-1">Website URL</label>
-                <input 
-                  required
-                  disabled={isSaving}
-                  type="url"
-                  className="w-full px-5 py-3 bg-white border border-slate-200 rounded-2xl outline-none focus:ring-4 focus:ring-indigo-500/5 focus:border-indigo-500 transition-all text-slate-900 placeholder:text-slate-400 disabled:opacity-50"
-                  placeholder="https://healthone.ae"
-                  value={formData.websiteUrl}
-                  onChange={e => setFormData({...formData, websiteUrl: e.target.value})}
-                />
-              </div>
-              <div className="space-y-2">
-                <label className="text-xs font-black text-slate-400 uppercase tracking-widest block ml-1">Location</label>
-                <div className="relative">
-                  <MapPin className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
-                  <input 
-                    required
-                    disabled={isSaving}
-                    className="w-full pl-11 pr-5 py-3 bg-white border border-slate-200 rounded-2xl outline-none focus:ring-4 focus:ring-indigo-500/5 focus:border-indigo-500 transition-all text-slate-900 placeholder:text-slate-400 disabled:opacity-50"
-                    placeholder="e.g. Dubai Marina, Deira, Jumeirah, Sharjah, UAE"
-                    value={formData.location}
-                    onChange={e => setFormData({...formData, location: e.target.value})}
-                  />
-                </div>
-              </div>
-              <div className="grid grid-cols-2 gap-4">
-                <div className="space-y-2">
-                  <label className="text-xs font-black text-slate-400 uppercase tracking-widest block ml-1">Niche</label>
-                  <input 
-                    required
-                    disabled={isSaving}
-                    className="w-full px-5 py-3 bg-white border border-slate-200 rounded-2xl outline-none focus:ring-4 focus:ring-indigo-500/5 focus:border-indigo-500 transition-all text-slate-900 placeholder:text-slate-400 disabled:opacity-50"
-                    placeholder="Tech, Wellness..."
-                    value={formData.niche}
-                    onChange={e => setFormData({...formData, niche: e.target.value})}
-                  />
-                </div>
-                <div className="space-y-2">
-                  <label className="text-xs font-black text-slate-400 uppercase tracking-widest block ml-1">Tone</label>
-                  <select 
-                    disabled={isSaving}
-                    className="w-full px-5 py-3 bg-white border border-slate-200 rounded-2xl outline-none focus:ring-4 focus:ring-indigo-500/5 focus:border-indigo-500 transition-all text-slate-900 disabled:opacity-50 appearance-none"
-                    value={formData.tone}
-                    onChange={e => setFormData({...formData, tone: e.target.value})}
-                  >
-                    <option>Professional</option>
-                    <option>Casual</option>
-                    <option>Witty</option>
-                    <option>Educational</option>
-                  </select>
-                </div>
-              </div>
-              <div className="space-y-2">
-                <label className="text-xs font-black text-slate-400 uppercase tracking-widest block ml-1">Target Tags</label>
-                <input 
-                  disabled={isSaving}
-                  className="w-full px-5 py-3 bg-white border border-slate-200 rounded-2xl outline-none focus:ring-4 focus:ring-indigo-500/5 focus:border-indigo-500 transition-all text-slate-900 placeholder:text-slate-400 disabled:opacity-50"
-                  placeholder="marketing, dubai, medical..."
-                  value={formData.tags}
-                  onChange={e => setFormData({...formData, tags: e.target.value})}
-                />
-              </div>
-
-              <div className="flex gap-4 pt-4">
-                <button 
-                  type="button" 
-                  disabled={isSaving}
-                  onClick={() => setShowAddModal(false)}
-                  className="flex-1 py-4 text-sm font-bold text-slate-500 hover:bg-slate-50 rounded-2xl transition-all disabled:opacity-50"
-                >
-                  Cancel
-                </button>
-                <button 
-                  type="submit"
-                  disabled={isSaving}
-                  className="flex-1 py-4 text-sm font-bold text-white bg-indigo-600 hover:bg-indigo-700 rounded-2xl shadow-lg shadow-indigo-200 transition-all disabled:opacity-50 flex items-center justify-center gap-2"
-                >
-                  {isSaving ? (
-                    <Loader2 className="w-5 h-5 animate-spin" />
-                  ) : (
-                    'Create Project'
-                  )}
-                </button>
               </div>
             </form>
           </div>

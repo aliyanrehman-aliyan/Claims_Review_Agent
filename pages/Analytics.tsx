@@ -1,62 +1,219 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
-  Calendar,
+  AlertCircle,
+  BarChart3,
   CheckCircle2,
-  ChevronRight,
-  Clock,
-  Eye,
-  FileText,
-  Search,
-  Send,
-  Timer
+  ClipboardList,
+  FileWarning,
+  Gauge,
+  ShieldAlert,
+  ShieldCheck,
+  TrendingUp
 } from 'lucide-react';
-import { Category, Post, PostStatus, Project } from '../types';
-import BlogDetail from './BlogDetail';
+import { supabase } from '../supabaseClient';
+import { Project } from '../types';
+import SectionInfo from '../components/SectionInfo';
 
 interface AnalyticsProps {
-  project: Project;
-  posts: Post[];
-  categories: Category[];
+  project: Project | null;
 }
 
-const Analytics: React.FC<AnalyticsProps> = ({ project, posts, categories }) => {
-  const [selectedPostId, setSelectedPostId] = useState<string | null>(null);
-  const [statusFilter, setStatusFilter] = useState<PostStatus | 'All'>('All');
-  const [categoryFilter, setCategoryFilter] = useState('All');
-  const [searchTerm, setSearchTerm] = useState('');
+interface ReviewReportRow {
+  id: string;
+  asset_id: string | null;
+  compliance_score: number;
+  risk_level: 'Safe' | 'Medium' | 'High';
+  detected_issues: unknown[];
+  missing_disclosures: unknown[];
+  risky_claims: unknown[];
+  prohibited_words: unknown[];
+  recommendations: unknown[];
+  created_at: string;
+}
 
-  const selectedPost = selectedPostId ? posts.find(post => post.id === selectedPostId) : null;
+interface ReviewAssetRow {
+  id: string;
+  title: string | null;
+  input_method: string;
+}
 
-  const filteredPosts = posts.filter(post => {
-    const matchesSearch = post.title.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      post.category.toLowerCase().includes(searchTerm.toLowerCase());
-    const matchesStatus = statusFilter === 'All' || post.status === statusFilter;
-    const matchesCategory = categoryFilter === 'All' || post.categoryId === categoryFilter || post.categoryIds?.includes(categoryFilter);
-    return matchesSearch && matchesStatus && matchesCategory;
-  });
+const inputLabels: Record<string, string> = {
+  paste_text: 'Paste Text',
+  upload_document: 'Document',
+  upload_image: 'Image',
+  webpage_url: 'Webpage URL'
+};
 
-  const metrics = useMemo(() => {
-    const published = posts.filter(post => post.status === 'Published').length;
-    const scheduled = posts.filter(post => post.status === 'Scheduled').length;
-    const drafts = posts.filter(post => post.status === 'Draft').length;
+const listItems = (value: unknown): string[] => {
+  if (!Array.isArray(value)) return [];
 
-    return [
-      { label: 'Generated Content', value: posts.length.toString(), icon: FileText, color: 'text-indigo-600', bg: 'bg-indigo-50' },
-      { label: 'Published Content', value: published.toString(), icon: Send, color: 'text-emerald-600', bg: 'bg-emerald-50' },
-      { label: 'Scheduled Posts', value: scheduled.toString(), icon: Calendar, color: 'text-amber-600', bg: 'bg-amber-50' },
-      { label: 'Drafts in Review', value: drafts.toString(), icon: Timer, color: 'text-slate-600', bg: 'bg-slate-100' }
+  return value
+    .map(item => {
+      if (typeof item === 'string') return item;
+      if (item && typeof item === 'object') {
+        const record = item as Record<string, unknown>;
+        return String(record.title || record.issue || record.claim || record.word || record.label || record.text || '').trim();
+      }
+      return '';
+    })
+    .filter(Boolean);
+};
+
+const Analytics: React.FC<AnalyticsProps> = ({ project }) => {
+  const [reports, setReports] = useState<ReviewReportRow[]>([]);
+  const [assets, setAssets] = useState<Record<string, ReviewAssetRow>>({});
+  const [loading, setLoading] = useState(false);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  useEffect(() => {
+    let isMounted = true;
+
+    const loadProjectAnalytics = async () => {
+      if (!project?.id) {
+        setReports([]);
+        setAssets({});
+        setErrorMsg(null);
+        setLoading(false);
+        return;
+      }
+
+      setLoading(true);
+      setErrorMsg(null);
+      setReports([]);
+      setAssets({});
+
+      try {
+        const { data: reportData, error: reportError } = await supabase
+          .from('review_reports')
+          .select('id, asset_id, compliance_score, risk_level, detected_issues, missing_disclosures, risky_claims, prohibited_words, recommendations, created_at')
+          .eq('project_id', project.id)
+          .eq('report_status', 'completed')
+          .order('created_at', { ascending: false });
+
+        if (reportError) throw reportError;
+
+        const nextReports = (reportData || []) as ReviewReportRow[];
+        const assetIds = Array.from(new Set(nextReports.map(report => report.asset_id).filter(Boolean))) as string[];
+        let nextAssets: Record<string, ReviewAssetRow> = {};
+
+        if (assetIds.length > 0) {
+          const { data: assetData, error: assetError } = await supabase
+            .from('review_assets')
+            .select('id, title, input_method')
+            .in('id', assetIds);
+
+          if (assetError) throw assetError;
+
+          nextAssets = Object.fromEntries(
+            ((assetData || []) as ReviewAssetRow[]).map(asset => [asset.id, asset])
+          );
+        }
+
+        if (isMounted) {
+          setReports(nextReports);
+          setAssets(nextAssets);
+        }
+      } catch (error: any) {
+        if (isMounted) {
+          setReports([]);
+          setAssets({});
+          setErrorMsg(error?.message || 'Failed to load analytics for this project.');
+        }
+      } finally {
+        if (isMounted) setLoading(false);
+      }
+    };
+
+    loadProjectAnalytics();
+
+    return () => {
+      isMounted = false;
+    };
+  }, [project?.id]);
+
+  const analytics = useMemo(() => {
+    const totalReviews = reports.length;
+    const averageScore = totalReviews
+      ? Math.round(reports.reduce((sum, report) => sum + Number(report.compliance_score || 0), 0) / totalReviews)
+      : 0;
+    const highRisk = reports.filter(report => report.risk_level === 'High').length;
+    const mediumRisk = reports.filter(report => report.risk_level === 'Medium').length;
+    const safe = reports.filter(report => report.risk_level === 'Safe').length;
+    const totalIssues = reports.reduce((sum, report) => {
+      return sum
+        + listItems(report.detected_issues).length
+        + listItems(report.missing_disclosures).length
+        + listItems(report.risky_claims).length
+        + listItems(report.prohibited_words).length;
+    }, 0);
+
+    const violationCounts = new Map<string, number>();
+    reports.forEach(report => {
+      [
+        ...listItems(report.detected_issues),
+        ...listItems(report.missing_disclosures),
+        ...listItems(report.risky_claims),
+        ...listItems(report.prohibited_words)
+      ]
+        .forEach(issue => violationCounts.set(issue, (violationCounts.get(issue) || 0) + 1));
+    });
+
+    const commonViolations = Array.from(violationCounts.entries())
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 4)
+      .map(([label, count], index) => ({
+        label,
+        count,
+        color: ['bg-rose-500', 'bg-amber-500', 'bg-indigo-500', 'bg-teal-500'][index] || 'bg-slate-500'
+      }));
+
+    const monthlyScores = new Map<string, { label: string; total: number; count: number }>();
+    reports.forEach(report => {
+      const date = new Date(report.created_at);
+      const key = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`;
+      const current = monthlyScores.get(key) || { label: date.toLocaleString([], { month: 'short' }), total: 0, count: 0 };
+      monthlyScores.set(key, {
+        label: current.label,
+        total: current.total + Number(report.compliance_score || 0),
+        count: current.count + 1
+      });
+    });
+
+    const complianceTrend = Array.from(monthlyScores.entries())
+      .sort(([a], [b]) => a.localeCompare(b))
+      .slice(-6)
+      .map(([, item]) => ({
+        month: item.label,
+        score: item.count ? Math.round(item.total / item.count) : 0
+      }));
+
+    const riskDistribution = [
+      { label: 'Safe', value: totalReviews ? Math.round((safe / totalReviews) * 100) : 0, color: 'bg-emerald-500' },
+      { label: 'Medium', value: totalReviews ? Math.round((mediumRisk / totalReviews) * 100) : 0, color: 'bg-amber-500' },
+      { label: 'High', value: totalReviews ? Math.round((highRisk / totalReviews) * 100) : 0, color: 'bg-rose-500' }
     ];
-  }, [posts]);
 
-  if (selectedPost) {
+    return {
+      metricCards: [
+        { label: 'Total Reviews', value: totalReviews.toString(), icon: ClipboardList, color: 'text-indigo-600', bg: 'bg-indigo-50' },
+        { label: 'Average Compliance Score', value: `${averageScore}%`, icon: Gauge, color: 'text-emerald-600', bg: 'bg-emerald-50' },
+        { label: 'High Risk Reviews', value: highRisk.toString(), icon: ShieldAlert, color: 'text-rose-600', bg: 'bg-rose-50' },
+        { label: 'Medium Risk Reviews', value: mediumRisk.toString(), icon: AlertCircle, color: 'text-amber-600', bg: 'bg-amber-50' },
+        { label: 'Safe Reviews', value: safe.toString(), icon: ShieldCheck, color: 'text-teal-600', bg: 'bg-teal-50' },
+        { label: 'Total Issues Found', value: totalIssues.toString(), icon: FileWarning, color: 'text-slate-600', bg: 'bg-slate-100' }
+      ],
+      commonViolations,
+      complianceTrend,
+      riskDistribution
+    };
+  }, [reports]);
+
+  if (!project) {
     return (
-      <BlogDetail
-        post={selectedPost}
-        category={categories.find(category => category.id === selectedPost.categoryId)}
-        allPosts={posts}
-        onBack={() => setSelectedPostId(null)}
-        onSelectPost={setSelectedPostId}
-      />
+      <div className="h-full flex flex-col items-center justify-center text-slate-400">
+        <BarChart3 className="w-16 h-16 mb-4 opacity-10" />
+        <p className="text-sm font-semibold">Select a project to view analytics.</p>
+      </div>
     );
   }
 
@@ -64,120 +221,197 @@ const Analytics: React.FC<AnalyticsProps> = ({ project, posts, categories }) => 
     <div className="space-y-6 animate-in fade-in duration-500">
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
         <div>
-          <h2 className="text-2xl font-bold text-slate-800">{project.name} Analytics</h2>
-          <p className="text-slate-500">Review generated content, published output, and project-specific performance.</p>
-        </div>
-        <div className="px-4 py-2 bg-white border border-slate-200 rounded-xl text-xs font-black text-slate-500 uppercase tracking-widest">
-          {project.websiteUrl}
+          <div className="flex items-center gap-2">
+            <h2 className="text-2xl font-bold text-slate-800">{project.name} Analytics</h2>
+            <SectionInfo
+              label="Analytics"
+              description="Use this page to track saved reviews, risk levels, common issues, and score changes for the selected project."
+            />
+          </div>
+          <p className="text-slate-500">Track saved reviews, risk levels, issue patterns, and score movement for the selected project.</p>
         </div>
       </div>
 
-      <div className="grid grid-cols-1 xl:grid-cols-4 gap-6 items-stretch">
-        <div className="xl:col-span-3 grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3">
-          {metrics.map(metric => (
-            <div key={metric.label} className="bg-white border border-slate-100 rounded-2xl px-4 py-3 shadow-sm flex flex-col items-center justify-center gap-2">
-              <div className={`${metric.bg} ${metric.color} w-10 h-10 rounded-xl flex items-center justify-center shrink-0`}>
-                <metric.icon className="w-5 h-5" />
-              </div>
-              <div className="min-w-0 flex items-baseline justify-center gap-2 w-full">
-                <div className="text-2xl font-black text-slate-900 leading-none">{metric.value}</div>
-                <div className="text-[10px] text-slate-500 font-black uppercase tracking-wider truncate">{metric.label}</div>
-              </div>
-            </div>
-          ))}
+      {errorMsg && (
+        <div className="rounded-xl border border-rose-100 bg-rose-50 px-4 py-3 text-xs font-bold text-rose-700">
+          {errorMsg}
         </div>
+      )}
 
-        <div className="bg-white rounded-2xl border border-slate-100 p-5 shadow-sm flex flex-col justify-between">
-          <div className="flex items-center justify-between mb-4">
-            <h3 className="font-bold text-slate-800">Publishing Mix</h3>
-            <span className="text-[10px] font-black text-slate-400 uppercase tracking-widest">Status</span>
+      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-6 gap-3">
+        {analytics.metricCards.map(metric => (
+          <div key={metric.label} className="bg-white border border-slate-100 rounded-2xl px-4 py-3 shadow-sm flex flex-col items-center justify-center gap-2 min-h-[122px]">
+            <div className={`${metric.bg} ${metric.color} w-10 h-10 rounded-xl flex items-center justify-center shrink-0`}>
+              <metric.icon className="w-5 h-5" />
+            </div>
+            <div className="text-center">
+              <div className="text-2xl font-black text-slate-900 leading-none">{loading ? '-' : metric.value}</div>
+              <div className="text-[10px] text-slate-500 font-black uppercase tracking-wider mt-1 leading-tight">{metric.label}</div>
+            </div>
+          </div>
+        ))}
+      </div>
+
+      <div className="grid grid-cols-1 xl:grid-cols-3 gap-6">
+        <section className="xl:col-span-2 bg-white rounded-2xl border border-slate-100 shadow-sm p-6">
+          <div className="flex items-center justify-between gap-4 mb-6">
+            <div>
+              <div className="flex items-center gap-2">
+                <h3 className="text-xl font-black text-slate-800">Compliance Trend</h3>
+                <SectionInfo
+                  label="Compliance Trend"
+                  description="Shows the average compliance score by month so you can see whether reviews are improving."
+                />
+              </div>
+              <p className="text-sm text-slate-500">Average score by review month.</p>
+            </div>
+            <TrendingUp className="w-5 h-5 text-emerald-600" />
+          </div>
+
+          {analytics.complianceTrend.length === 0 ? (
+            <EmptyPanel label="No review trend available yet." />
+          ) : (
+            <div className="h-72 flex items-end gap-4">
+              {analytics.complianceTrend.map(item => (
+                <div key={item.month} className="flex-1 flex flex-col items-center gap-3 h-full justify-end">
+                  <div className="text-xs font-black text-slate-600">{item.score}%</div>
+                  <div className="w-full rounded-t-2xl bg-indigo-100 overflow-hidden flex items-end" style={{ height: `${Math.max(item.score, 4)}%` }}>
+                    <div className="w-full bg-indigo-600 rounded-t-2xl min-h-[18px]" style={{ height: '100%' }} />
+                  </div>
+                  <div className="text-[10px] font-black uppercase tracking-widest text-slate-400">{item.month}</div>
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
+
+        <section className="bg-white rounded-2xl border border-slate-100 shadow-sm p-6">
+          <div className="flex items-center justify-between gap-4 mb-6">
+            <div>
+              <div className="flex items-center gap-2">
+                <h3 className="font-black text-slate-800">Risk Distribution</h3>
+                <SectionInfo
+                  label="Risk Distribution"
+                  description="Shows how many completed reviews are safe, medium risk, or high risk."
+                />
+              </div>
+              <p className="text-sm text-slate-500">Current review mix.</p>
+            </div>
+            <BarChart3 className="w-5 h-5 text-indigo-600" />
           </div>
 
           <div className="space-y-4">
-            {(['Published', 'Scheduled', 'Draft'] as PostStatus[]).map(status => {
-              const count = posts.filter(post => post.status === status).length;
-              const percent = posts.length ? Math.round((count / posts.length) * 100) : 0;
-              return (
-                <div key={status} className="rounded-xl bg-slate-50/70 border border-slate-100 px-3 py-3">
-                  <div className="flex items-center justify-between text-xs font-bold text-slate-600 mb-2">
-                    <span>{status}</span>
-                    <span className="text-slate-900">{percent}%</span>
-                  </div>
-                  <div className="h-2 bg-slate-100 rounded-full overflow-hidden">
-                    <div className={`h-full rounded-full ${status === 'Published' ? 'bg-emerald-500' : status === 'Scheduled' ? 'bg-amber-500' : 'bg-indigo-500'}`} style={{ width: `${percent}%` }} />
-                  </div>
+            {analytics.riskDistribution.map(item => (
+              <div key={item.label}>
+                <div className="flex items-center justify-between text-xs font-bold text-slate-600 mb-2">
+                  <span>{item.label}</span>
+                  <span className="text-slate-900">{item.value}%</span>
                 </div>
-              );
-            })}
+                <div className="h-2 bg-slate-100 rounded-full overflow-hidden">
+                  <div className={`h-full rounded-full ${item.color}`} style={{ width: `${item.value}%` }} />
+                </div>
+              </div>
+            ))}
           </div>
-        </div>
+        </section>
       </div>
 
-      <section className="space-y-5 bg-white border border-slate-100 rounded-2xl shadow-sm p-6">
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-          <div>
-            <h3 className="text-xl font-black text-slate-800">Content Review</h3>
-            <p className="text-sm text-slate-500">Preview generated and published content for the selected project.</p>
+      <div className="grid grid-cols-1 xl:grid-cols-3 gap-6">
+        <section className="bg-white rounded-2xl border border-slate-100 shadow-sm p-6">
+          <div className="mb-1 flex items-center gap-2">
+            <h3 className="font-black text-slate-800">Most Common Violations</h3>
+            <SectionInfo
+              label="Most Common Violations"
+              description="Highlights the issues that appear most often across this project's saved reviews."
+            />
           </div>
-          <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
-            <div className="relative">
-              <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
-              <input className="w-full sm:w-64 pl-10 pr-4 py-2.5 bg-white border border-slate-200 rounded-xl text-sm outline-none focus:ring-4 focus:ring-indigo-500/5 text-slate-900 placeholder:text-slate-400" placeholder="Search content..." value={searchTerm} onChange={e => setSearchTerm(e.target.value)} />
+          <p className="text-sm text-slate-500 mb-5">Frequent issue categories across this project.</p>
+          {analytics.commonViolations.length === 0 ? (
+            <EmptyPanel label="No violations found yet." />
+          ) : (
+            <div className="space-y-4">
+              {analytics.commonViolations.map(item => (
+                <div key={item.label} className="rounded-xl bg-slate-50 border border-slate-100 p-3">
+                  <div className="flex items-center justify-between text-xs font-bold text-slate-700 mb-2">
+                    <span>{item.label}</span>
+                    <span>{item.count}</span>
+                  </div>
+                  <div className="h-2 rounded-full bg-white overflow-hidden">
+                    <div className={`h-full rounded-full ${item.color}`} style={{ width: `${Math.min(item.count * 20, 100)}%` }} />
+                  </div>
+                </div>
+              ))}
             </div>
-            <select className="px-4 py-2.5 bg-white border border-slate-200 rounded-xl text-xs font-bold text-slate-700 outline-none" value={categoryFilter} onChange={e => setCategoryFilter(e.target.value)}>
-              <option value="All">All Categories</option>
-              {categories.map(category => <option key={category.id} value={category.id}>{category.name}</option>)}
-            </select>
-            <select className="px-4 py-2.5 bg-white border border-slate-200 rounded-xl text-xs font-bold text-slate-700 outline-none" value={statusFilter} onChange={e => setStatusFilter(e.target.value as PostStatus | 'All')}>
-              <option value="All">All Status</option>
-              <option value="Published">Published</option>
-              <option value="Scheduled">Scheduled</option>
-              <option value="Draft">Draft</option>
-            </select>
-          </div>
-        </div>
+          )}
+        </section>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-6">
-          {filteredPosts.map(post => {
-            const category = categories.find(cat => cat.id === post.categoryId);
-            return (
-              <button key={post.id} type="button" onClick={() => setSelectedPostId(post.id)} className="group text-left bg-white rounded-2xl border border-slate-100 shadow-sm hover:shadow-xl transition-all duration-300 overflow-hidden">
-                <div className="relative aspect-[16/10] overflow-hidden bg-slate-100">
-                  <img src={post.image} alt={post.title} className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105" />
-                  <span className={`absolute top-3 left-3 px-2.5 py-1 rounded-lg text-[10px] font-black uppercase tracking-widest shadow-lg ${
-                    post.status === 'Published' ? 'bg-emerald-500 text-white' :
-                    post.status === 'Scheduled' ? 'bg-amber-500 text-white' : 'bg-slate-900/80 text-white'
-                  }`}>
-                    {post.status}
-                  </span>
-                </div>
-                <div className="p-5">
-                  <div className="flex items-center gap-2 mb-3">
-                    <span className="px-2 py-0.5 rounded-md bg-indigo-50 text-indigo-600 text-[10px] font-black uppercase tracking-widest">{category?.name || 'Uncategorized'}</span>
-                    <span className="text-[10px] text-slate-400 font-bold uppercase flex items-center gap-1"><Clock className="w-3 h-3" />{post.date}</span>
-                  </div>
-                  <h4 className="font-bold text-slate-800 line-clamp-2 min-h-[42px] group-hover:text-indigo-600 transition-colors">{post.title}</h4>
-                  <p className="text-xs text-slate-500 line-clamp-2 mt-3 leading-relaxed">{post.excerpt}</p>
-                  <div className="mt-5 pt-4 border-t border-slate-50 flex items-center justify-between text-xs font-bold text-slate-400">
-                    <span className="flex items-center gap-1.5"><Eye className="w-3.5 h-3.5" /> Review</span>
-                    <ChevronRight className="w-4 h-4 group-hover:translate-x-1 group-hover:text-indigo-600 transition-all" />
-                  </div>
-                </div>
-              </button>
-            );
-          })}
-        </div>
-
-        {filteredPosts.length === 0 && (
-          <div className="bg-white border border-dashed border-slate-200 rounded-2xl py-16 text-center">
-            <CheckCircle2 className="w-10 h-10 text-slate-300 mx-auto mb-3" />
-            <h4 className="font-bold text-slate-800">No content matches this view</h4>
-            <p className="text-sm text-slate-500 mt-1">Try adjusting the project-specific filters.</p>
+        <section className="xl:col-span-2 bg-white rounded-2xl border border-slate-100 shadow-sm overflow-hidden">
+          <div className="px-6 py-5 border-b border-slate-100">
+            <div className="flex items-center gap-2">
+              <h3 className="font-black text-slate-800">Review History</h3>
+              <SectionInfo
+                label="Review History"
+                description="Lists completed reviews so you can compare scores, risk levels, dates, and input types."
+              />
+            </div>
+            <p className="text-sm text-slate-500 mt-1">Saved review results for the selected project.</p>
           </div>
-        )}
-      </section>
+          <div className="overflow-x-auto">
+            <table className="w-full text-left border-collapse">
+              <thead>
+                <tr className="bg-slate-50 border-b border-slate-100 text-[11px] font-bold text-slate-500 uppercase tracking-widest">
+                  <th className="px-6 py-4">Review</th>
+                  <th className="px-6 py-4">Input Type</th>
+                  <th className="px-6 py-4">Score</th>
+                  <th className="px-6 py-4">Risk</th>
+                  <th className="px-6 py-4">Date</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-50">
+                {reports.map(report => {
+                  const asset = report.asset_id ? assets[report.asset_id] : null;
+                  return (
+                    <tr key={report.id} className="hover:bg-slate-50/60 transition-colors">
+                      <td className="px-6 py-4">
+                        <div className="flex items-center gap-3">
+                          <div className="w-9 h-9 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center">
+                            <ClipboardList className="w-4 h-4" />
+                          </div>
+                          <span className="font-semibold text-slate-800">{asset?.title || 'Compliance Review'}</span>
+                        </div>
+                      </td>
+                      <td className="px-6 py-4 text-sm text-slate-600">{asset?.input_method ? inputLabels[asset.input_method] || asset.input_method : 'Review'}</td>
+                      <td className="px-6 py-4 text-sm font-black text-slate-900">{report.compliance_score}%</td>
+                      <td className="px-6 py-4">
+                        <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold ${
+                          report.risk_level === 'High'
+                            ? 'bg-rose-50 text-rose-600'
+                            : report.risk_level === 'Medium'
+                              ? 'bg-amber-50 text-amber-600'
+                              : 'bg-emerald-50 text-emerald-600'
+                        }`}>
+                          {report.risk_level === 'Safe' ? <CheckCircle2 className="w-3.5 h-3.5" /> : <AlertCircle className="w-3.5 h-3.5" />}
+                          {report.risk_level}
+                        </span>
+                      </td>
+                      <td className="px-6 py-4 text-xs text-slate-500">{new Date(report.created_at).toLocaleDateString()}</td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+            {reports.length === 0 && <EmptyPanel label="No saved reviews for this project yet." />}
+          </div>
+        </section>
+      </div>
     </div>
   );
 };
+
+const EmptyPanel: React.FC<{ label: string }> = ({ label }) => (
+  <div className="rounded-2xl border border-dashed border-slate-200 bg-slate-50/60 py-10 text-center text-sm font-semibold text-slate-400">
+    {label}
+  </div>
+);
 
 export default Analytics;

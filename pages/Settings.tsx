@@ -2,22 +2,18 @@ import React, { useEffect, useState } from 'react';
 import {
   AlertCircle,
   ArrowRight,
-  BookOpen,
   Building2,
   CheckCircle2,
-  Database,
+  FileText,
   Globe,
   Loader2,
-  Mail,
-  MapPin,
-  PenLine,
   Save,
-  Sparkles,
-  Tag,
-  Target,
-  Type
+  ShieldCheck,
+  SlidersHorizontal,
+  Target
 } from 'lucide-react';
 import { Project } from '../types';
+import SectionInfo from '../components/SectionInfo';
 
 interface SettingsProps {
   project: Project | null;
@@ -25,19 +21,15 @@ interface SettingsProps {
   onCreate: (project: Project) => Promise<{ data?: Project; error?: any }>;
 }
 
-const TONE_OPTIONS = ['Professional', 'Casual', 'Witty', 'Educational'];
+const STRICTNESS_OPTIONS = ['Balanced', 'Conservative', 'Strict', 'Regulated'];
 
 const getInitialFormData = (project: Project | null) => ({
-  name: project?.name || '',
+  projectName: project?.name || '',
   websiteUrl: project?.websiteUrl || '',
-  niche: project?.niche || '',
-  location: project?.location || '',
-  category: project?.category || '',
-  tone: project?.tone || 'Professional',
-  tags: project?.tags?.join(', ') || '',
-  publishingMode: project?.publishingMode || 'supabase_shared',
-  apiBaseUrl: project?.apiBaseUrl || '',
-  apiKey: project?.apiKey || ''
+  industry: project?.niche || '',
+  targetCountry: project?.location || '',
+  complianceStrictness: project?.tone || 'Balanced',
+  reviewNotes: project?.reviewNotes || ''
 });
 
 const Settings: React.FC<SettingsProps> = ({ project, onUpdate, onCreate }) => {
@@ -46,45 +38,65 @@ const Settings: React.FC<SettingsProps> = ({ project, onUpdate, onCreate }) => {
   const [saved, setSaved] = useState(false);
   const [showThankYouModal, setShowThankYouModal] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
-  const [emailDeliveryMessage, setEmailDeliveryMessage] = useState(false);
   const [formData, setFormData] = useState(() => getInitialFormData(project));
   const isOnboarding = !project;
-  const displayName = formData.name.trim() || (isOnboarding ? 'New Project' : project?.name || 'Project');
+  const displayName = formData.projectName.trim() || (isOnboarding ? 'New Review Project' : project?.name || 'Review Project');
 
   useEffect(() => {
     setFormData(getInitialFormData(project));
     setSaved(false);
     setErrorMsg(null);
-    setEmailDeliveryMessage(false);
   }, [project]);
 
+  useEffect(() => {
+    if (!showThankYouModal) return;
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setShowThankYouModal(false);
+    };
+
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [showThankYouModal]);
+
   const steps = [
-    { id: 'profile', title: 'Business Profile', description: 'Welcome and overview', icon: Building2 },
-    { id: 'details', title: 'Content Configuration', description: 'Project and content fields', icon: Target },
-    { id: 'method', title: 'Method', description: 'Delivery preferences', icon: Database }
+    { id: 'profile', title: 'Business Profile', description: 'Agent introduction', icon: Building2 },
+    { id: 'details', title: 'Compliance Configuration', description: 'Review rules and risk settings', icon: ShieldCheck }
   ];
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const currentIndex = steps.findIndex(step => step.id === activeStep);
+  const inputClass = 'w-full px-3 py-1.5 bg-white border border-slate-200 rounded-xl outline-none focus:ring-4 focus:ring-indigo-500/10 focus:border-indigo-500 transition-all text-xs text-slate-900 placeholder:text-slate-400 disabled:opacity-50';
+  const labelClass = 'text-[9px] font-black text-slate-400 uppercase tracking-widest';
+  const compactCard = 'bg-white border border-slate-100 rounded-2xl p-3 shadow-sm';
+  const denseCard = 'bg-white border border-slate-100 rounded-2xl p-2 shadow-sm';
+
+  const goNext = () => {
+    if (activeStep === 'profile') setActiveStep('details');
+  };
+
+  const handleSubmit = async (event: React.FormEvent) => {
+    event.preventDefault();
     setErrorMsg(null);
 
-    if (!formData.name.trim() || !formData.websiteUrl.trim()) {
+    if (!formData.projectName.trim()) {
       setActiveStep('details');
-      setErrorMsg('Please complete the project name and website URL.');
+      setErrorMsg('Please complete the review project name.');
       return;
     }
 
-    try {
-      new URL(formData.websiteUrl);
-    } catch {
-      setActiveStep('details');
-      setErrorMsg('Please enter a valid website URL.');
-      return;
+    if (formData.websiteUrl.trim()) {
+      try {
+        new URL(formData.websiteUrl);
+      } catch {
+        setActiveStep('details');
+        setErrorMsg('Please enter a valid website URL or leave it blank.');
+        return;
+      }
     }
 
-    if (!formData.location.trim() || !formData.niche.trim()) {
+    if (!formData.industry.trim() || !formData.targetCountry.trim()) {
       setActiveStep('details');
-      setErrorMsg('Please complete the project location and niche.');
+      setErrorMsg('Please complete the industry and target country.');
       return;
     }
 
@@ -94,57 +106,29 @@ const Settings: React.FC<SettingsProps> = ({ project, onUpdate, onCreate }) => {
     const updatedProject: Project = {
       ...(project || {}),
       id: project?.id || '',
-      name: formData.name.trim(),
+      name: formData.projectName.trim(),
       websiteUrl: formData.websiteUrl.trim(),
-      niche: formData.niche.trim(),
-      location: formData.location.trim() || 'Dubai, UAE',
-      category: formData.category.trim(),
-      tone: formData.tone,
-      tags: formData.tags.split(',').map(tag => tag.trim()).filter(Boolean),
+      niche: formData.industry.trim(),
+      location: formData.targetCountry.trim(),
+      tone: formData.complianceStrictness,
+      reviewNotes: formData.reviewNotes.trim(),
       createdAt: project?.createdAt || new Date().toISOString(),
-      publishingMode: formData.publishingMode as Project['publishingMode'],
-      apiBaseUrl: formData.apiBaseUrl,
-      apiKey: formData.apiKey
+      publishingMode: 'supabase_shared',
+      apiBaseUrl: '',
+      apiKey: ''
     };
 
     try {
       const result = isOnboarding ? await onCreate(updatedProject) : await onUpdate(updatedProject);
-      if (result && typeof result === 'object' && 'error' in result && result.error) {
-        throw result.error;
-      }
+      if (result && typeof result === 'object' && 'error' in result && result.error) throw result.error;
       setSaved(true);
       setShowThankYouModal(true);
       window.setTimeout(() => setSaved(false), 2400);
     } catch (error: any) {
-      setErrorMsg(error?.message || 'Failed to save project settings.');
+      setErrorMsg(error?.message || 'Failed to save compliance settings.');
     } finally {
       setIsSaving(false);
     }
-  };
-
-  const inputClass = 'w-full px-3.5 py-2 bg-white border border-slate-200 rounded-xl outline-none focus:ring-4 focus:ring-indigo-500/10 focus:border-indigo-500 transition-all text-xs text-slate-900 placeholder:text-slate-400 disabled:opacity-50';
-  const denseInputClass = 'w-full px-3.5 py-1.5 bg-white border border-slate-200 rounded-xl outline-none focus:ring-4 focus:ring-indigo-500/10 focus:border-indigo-500 transition-all text-xs text-slate-900 placeholder:text-slate-400 disabled:opacity-50';
-  const labelClass = 'text-[9px] font-black text-slate-400 uppercase tracking-widest';
-  const compactCard = 'bg-white border border-slate-100 rounded-2xl p-4 shadow-sm';
-  const denseCard = 'bg-white border border-slate-100 rounded-2xl p-3 shadow-sm';
-  const currentIndex = steps.findIndex(step => step.id === activeStep);
-
-  useEffect(() => {
-    if (!showThankYouModal) return;
-
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        setShowThankYouModal(false);
-      }
-    };
-
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [showThankYouModal]);
-
-  const goNext = () => {
-    if (activeStep === 'profile') setActiveStep('details');
-    if (activeStep === 'details') setActiveStep('method');
   };
 
   return (
@@ -153,16 +137,16 @@ const Settings: React.FC<SettingsProps> = ({ project, onUpdate, onCreate }) => {
         <aside className="w-72 bg-slate-950 text-slate-300 p-5 flex flex-col">
           <button className="text-slate-400 text-xs font-semibold mb-5 flex items-center gap-2 cursor-default">
             <span className="text-lg leading-none">&lsaquo;</span>
-            {isOnboarding ? 'Project Setup' : 'Project Settings'}
+            {isOnboarding ? 'Review Project Setup' : 'Review Project Settings'}
           </button>
 
           <div className="flex items-center gap-3 mb-6">
             <div className="w-10 h-10 rounded-2xl bg-indigo-600 flex items-center justify-center shadow-lg shadow-indigo-950">
-              <Building2 className="w-5 h-5 text-white" />
+              <ShieldCheck className="w-5 h-5 text-white" />
             </div>
             <div className="min-w-0">
               <h2 className="text-base font-bold text-white leading-tight truncate">{displayName}</h2>
-              <p className="text-[11px] text-slate-400 font-medium">Long Form Content Agent</p>
+              <p className="text-[11px] text-slate-400 font-medium">Compliance & Claims Review Agent</p>
             </div>
           </div>
 
@@ -194,23 +178,30 @@ const Settings: React.FC<SettingsProps> = ({ project, onUpdate, onCreate }) => {
         </aside>
 
         <form onSubmit={handleSubmit} className="flex-1 flex flex-col min-w-0">
-          <div className="px-5 py-4 border-b border-slate-100">
+          <div className="px-5 py-3 border-b border-slate-100">
             <div className="flex items-start gap-3">
               <div className="w-9 h-9 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center">
                 {activeStep === 'profile' && <Building2 className="w-4 h-4" />}
-                {activeStep === 'details' && <Target className="w-4 h-4" />}
-                {activeStep === 'method' && <Database className="w-4 h-4" />}
+                {activeStep === 'details' && <ShieldCheck className="w-4 h-4" />}
               </div>
               <div>
-                <h1 className="text-xl font-black text-slate-900 leading-tight">
-                  {activeStep === 'profile' && 'Business Profile'}
-                  {activeStep === 'details' && 'Content Configuration'}
-                  {activeStep === 'method' && 'Method'}
-                </h1>
+                <div className="flex items-center gap-2">
+                  <h1 className="text-lg font-black text-slate-900 leading-tight">
+                    {activeStep === 'profile' && 'Business Profile'}
+                    {activeStep === 'details' && 'Compliance Configuration'}
+                  </h1>
+                  <SectionInfo
+                    label={activeStep === 'profile' ? 'Business Profile' : 'Compliance Configuration'}
+                    description={
+                      activeStep === 'profile'
+                        ? 'Use this step to introduce the business and prepare the project for compliance reviews.'
+                        : 'Use this step to set the project details, country, strictness, and review notes.'
+                    }
+                  />
+                </div>
                 <p className="text-xs text-slate-500 mt-1">
-                  {activeStep === 'profile' && (isOnboarding ? 'Create the business profile for a new project.' : 'Edit the business profile for this project.')}
-                  {activeStep === 'details' && 'Edit the project context used for content generation and management.'}
-                  {activeStep === 'method' && 'Choose how prepared content is delivered for this project.'}
+                  {activeStep === 'profile' && 'Configure the review agent for claims, disclosures, and risk analysis.'}
+                  {activeStep === 'details' && 'Set the industry, target country, strictness, and optional review context.'}
                 </p>
               </div>
             </div>
@@ -222,15 +213,21 @@ const Settings: React.FC<SettingsProps> = ({ project, onUpdate, onCreate }) => {
             )}
           </div>
 
-          <div className="flex-1 p-5 overflow-y-auto custom-scrollbar bg-slate-50/60">
+          <div className="flex-1 p-3 overflow-visible bg-slate-50/60">
             {activeStep === 'profile' && (
-              <div className="space-y-4 max-w-5xl">
+              <div className="space-y-3 max-w-5xl">
                 <div className={compactCard}>
                   <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
                     <div>
-                      <h3 className="text-base font-black text-slate-900">{isOnboarding ? 'Set up a new project' : `Welcome to ${displayName}`}</h3>
+                      <div className="flex items-center gap-2">
+                        <h3 className="text-base font-black text-slate-900">{isOnboarding ? 'Set up a compliance review project' : `Welcome to ${displayName}`}</h3>
+                        <SectionInfo
+                          label="Compliance Review Project"
+                          description="Use this area to understand what the agent reviews before moving to the project settings."
+                        />
+                      </div>
                       <p className="text-xs text-slate-500 leading-relaxed mt-1 max-w-3xl">
-                        Long Form Content Agent helps your team generate, organize, manage, schedule, and review long-form content for the selected project.
+                        Compliance & Claims Review Agent helps teams review marketing copy, webpages, documents, images, testimonials, disclosures, and risky claims before publication.
                       </p>
                     </div>
                     <button
@@ -244,169 +241,138 @@ const Settings: React.FC<SettingsProps> = ({ project, onUpdate, onCreate }) => {
                   </div>
                 </div>
 
-                <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+                <div className="grid grid-cols-1 lg:grid-cols-3 gap-3">
                   <div className={compactCard}>
-                    <div className="w-9 h-9 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center mb-3">
-                      <Sparkles className="w-4 h-4" />
+                    <div className="w-8 h-8 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center mb-2">
+                      <ShieldCheck className="w-4 h-4" />
                     </div>
-                    <h4 className="text-sm font-bold text-slate-900 mb-1.5">Content Generation</h4>
-                    <p className="text-xs text-slate-500 leading-relaxed">Create topic ideas, drafts, SEO metadata, and structured long-form posts.</p>
+                    <h4 className="text-sm font-bold text-slate-900 mb-1">Claims Review</h4>
+                    <p className="text-xs text-slate-500 leading-relaxed">Identify unsupported, absolute, misleading, or high-risk claims.</p>
                   </div>
                   <div className={compactCard}>
-                    <div className="w-9 h-9 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center mb-3">
-                      <PenLine className="w-4 h-4" />
+                    <div className="w-8 h-8 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center mb-2">
+                      <FileText className="w-4 h-4" />
                     </div>
-                    <h4 className="text-sm font-bold text-slate-900 mb-1.5">Content Management</h4>
-                    <p className="text-xs text-slate-500 leading-relaxed">Manage posts, categories, calendar planning, and publishing workflow in one workspace.</p>
+                    <h4 className="text-sm font-bold text-slate-900 mb-1">Disclosure Checks</h4>
+                    <p className="text-xs text-slate-500 leading-relaxed">Flag missing disclaimers, unclear conditions, and poor disclosure placement.</p>
                   </div>
                   <div className={compactCard}>
-                    <div className="w-9 h-9 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center mb-3">
-                      <BookOpen className="w-4 h-4" />
+                    <div className="w-8 h-8 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center mb-2">
+                      <SlidersHorizontal className="w-4 h-4" />
                     </div>
-                    <h4 className="text-sm font-bold text-slate-900 mb-1.5">Project Context</h4>
-                    <p className="text-xs text-slate-500 leading-relaxed">Use each project profile to keep tone, niche, tags, and location aligned.</p>
+                    <h4 className="text-sm font-bold text-slate-900 mb-1">Risk Scoring</h4>
+                    <p className="text-xs text-slate-500 leading-relaxed">Prepare structured reports with scores, risk levels, issues, and safer wording.</p>
                   </div>
-                </div>
-
-                <div className={compactCard}>
-                  <h4 className="text-sm font-bold text-slate-900 mb-1.5">Current Business Context</h4>
-                  <p className="text-xs text-slate-500 leading-relaxed">
-                    {formData.niche || 'No niche set'} content for {formData.location || 'No location set'}, written in a {formData.tone || 'Professional'} tone.
-                  </p>
                 </div>
               </div>
             )}
 
             {activeStep === 'details' && (
-              <div className="space-y-3 max-w-5xl">
+              <div className="space-y-1.5 max-w-5xl">
                 <div className={denseCard}>
-                  <h3 className="text-sm font-bold text-slate-900 mb-0.5">Content Profile</h3>
-                  <p className="text-xs text-slate-500">These fields guide content generation, targeting, and review context.</p>
+                  <div className="mb-0.5 flex items-center gap-2">
+                    <h3 className="text-sm font-bold text-slate-900">Compliance Profile</h3>
+                    <SectionInfo
+                      label="Compliance Profile"
+                      description="Fill in these fields so each review uses the right business, market, and compliance context."
+                    />
+                  </div>
+                  <p className="text-[10px] text-slate-500">These settings prepare future records and queries for the `ag_claims_review` schema.</p>
                 </div>
 
-                <div className={`${denseCard} space-y-3`}>
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                <div className={`${denseCard} space-y-2`}>
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
                     <div className="space-y-1">
-                      <label className={labelClass}>Project Name</label>
-                      <input required className={denseInputClass} value={formData.name} onChange={e => setFormData({ ...formData, name: e.target.value })} />
+                      <div className={`${labelClass} flex items-center gap-1`}>
+                        <span>Review Project Name</span>
+                        <SectionInfo
+                          size="compact"
+                          label="Review Project Name"
+                          description="What this is: the name of this compliance review project. Why we ask: it helps you identify the right workspace. AI use: it labels the review context but does not decide compliance by itself. Required. Example: Wellness Ads Review."
+                        />
+                      </div>
+                      <input required className={inputClass} value={formData.projectName} onChange={event => setFormData({ ...formData, projectName: event.target.value })} />
                     </div>
                     <div className="space-y-1">
-                      <label className={labelClass}>Website URL</label>
+                      <div className={`${labelClass} flex items-center gap-1`}>
+                        <span>Optional Website URL</span>
+                        <SectionInfo
+                          size="compact"
+                          label="Website URL"
+                          description="What this is: the main website for the business or product. Why we ask: it gives helpful background when available. AI use: it can use the site context to understand the brand and offer during reviews. Optional. Example: https://example.com."
+                        />
+                      </div>
                       <div className="relative">
                         <Globe className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
-                        <input required type="url" className={`${denseInputClass} pl-10`} value={formData.websiteUrl} onChange={e => setFormData({ ...formData, websiteUrl: e.target.value })} />
+                        <input type="url" className={`${inputClass} pl-10`} value={formData.websiteUrl} onChange={event => setFormData({ ...formData, websiteUrl: event.target.value })} />
                       </div>
                     </div>
                   </div>
 
-                  <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                  <div className="grid grid-cols-1 md:grid-cols-3 gap-2">
                     <div className="space-y-1">
-                      <label className={labelClass}>Location</label>
-                      <div className="relative">
-                        <MapPin className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
-                        <input required className={`${denseInputClass} pl-10`} value={formData.location} onChange={e => setFormData({ ...formData, location: e.target.value })} />
+                      <div className={`${labelClass} flex items-center gap-1`}>
+                        <span>Industry</span>
+                        <SectionInfo
+                          size="compact"
+                          label="Industry"
+                          description="What this is: the business category being reviewed. Why we ask: different industries have different compliance risks. AI use: it checks claims against the right type of business context. Required. Example: Healthcare, finance, real estate."
+                        />
                       </div>
-                    </div>
-                    <div className="space-y-1">
-                      <label className={labelClass}>Niche</label>
                       <div className="relative">
                         <Target className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
-                        <input required className={`${denseInputClass} pl-10`} value={formData.niche} onChange={e => setFormData({ ...formData, niche: e.target.value })} />
+                        <input required className={`${inputClass} pl-10`} placeholder="Healthcare, finance, real estate..." value={formData.industry} onChange={event => setFormData({ ...formData, industry: event.target.value })} />
                       </div>
                     </div>
                     <div className="space-y-1">
-                      <label className={labelClass}>Tone</label>
-                      <div className="relative">
-                        <Type className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
-                        <select className={`${denseInputClass} pl-10 appearance-none`} value={formData.tone} onChange={e => setFormData({ ...formData, tone: e.target.value })}>
-                          {TONE_OPTIONS.map(option => <option key={option}>{option}</option>)}
-                        </select>
+                      <div className={`${labelClass} flex items-center gap-1`}>
+                        <span>Target Country</span>
+                        <SectionInfo
+                          size="compact"
+                          label="Target Country"
+                          description="What this is: the country or market where the content will be used. Why we ask: compliance expectations vary by location. AI use: it considers the selected market when judging wording, disclosures, and risk. Required. Example: UAE or United States."
+                        />
                       </div>
+                      <input required className={inputClass} placeholder="UAE, United States, United Kingdom..." value={formData.targetCountry} onChange={event => setFormData({ ...formData, targetCountry: event.target.value })} />
+                    </div>
+                    <div className="space-y-1">
+                      <div className={`${labelClass} flex items-center gap-1`}>
+                        <span>Compliance Strictness</span>
+                        <SectionInfo
+                          size="compact"
+                          label="Compliance Strictness"
+                          description="What this is: how cautious the review should be. Why we ask: some teams need stricter reviews than others. AI use: it adjusts how strongly it flags claims, disclosures, and risky language. Required. Example: Balanced for normal review, Strict for higher caution."
+                        />
+                      </div>
+                      <select className={`${inputClass} appearance-none`} value={formData.complianceStrictness} onChange={event => setFormData({ ...formData, complianceStrictness: event.target.value })}>
+                        {STRICTNESS_OPTIONS.map(option => <option key={option}>{option}</option>)}
+                      </select>
                     </div>
                   </div>
 
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                    <div className="space-y-1">
-                      <label className={labelClass}>Category</label>
-                      <input className={denseInputClass} placeholder="e.g. Healthcare, Real Estate, SaaS..." value={formData.category} onChange={e => setFormData({ ...formData, category: e.target.value })} />
+                  <div className="space-y-1">
+                    <div className={`${labelClass} flex items-center gap-1`}>
+                      <span>Optional Review Notes</span>
+                      <SectionInfo
+                        size="compact"
+                        label="Review Notes"
+                        description="What this is: extra business context or review instructions. Why we ask: it lets you tell the reviewer what matters most. AI use: it uses these notes to focus the compliance review and recommendations. Optional. Example: Watch for medical benefit claims and required disclaimers."
+                      />
                     </div>
-
-                    <div className="space-y-1">
-                      <label className={labelClass}>Target Tags</label>
-                      <div className="relative">
-                        <Tag className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
-                        <input className={`${denseInputClass} pl-10`} placeholder="marketing, dubai, medical..." value={formData.tags} onChange={e => setFormData({ ...formData, tags: e.target.value })} />
-                      </div>
-                    </div>
+                    <textarea
+                      className={`${inputClass} min-h-[64px] resize-y`}
+                      placeholder="Add any business context, regional concerns, or review focus for the AI."
+                      value={formData.reviewNotes}
+                      onChange={event => setFormData({ ...formData, reviewNotes: event.target.value })}
+                    />
                   </div>
                 </div>
               </div>
             )}
-
-            {activeStep === 'method' && (
-              <div className="space-y-4 max-w-5xl">
-                <div className={compactCard}>
-                  <h3 className="text-sm font-bold text-slate-900 mb-1">Delivery Method</h3>
-                  <p className="text-xs text-slate-500">Select how completed posts are delivered after your content workflow.</p>
-                </div>
-
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setFormData({ ...formData, publishingMode: 'supabase_shared' });
-                      setEmailDeliveryMessage(false);
-                    }}
-                    className={`p-4 rounded-2xl border-2 text-left transition-all min-h-[120px] ${
-                      formData.publishingMode === 'supabase_shared'
-                        ? 'border-indigo-600 bg-indigo-50'
-                        : 'border-slate-100 bg-white'
-                    }`}
-                  >
-                    <Database className="w-5 h-5 text-indigo-600 mb-3" />
-                    <div className="text-sm font-bold text-slate-900">Supabase Shared</div>
-                    <p className="text-xs text-slate-500 mt-1 leading-relaxed">Website reads directly from the project-scoped content tables.</p>
-                    {formData.publishingMode === 'supabase_shared' && (
-                      <div className="mt-3 text-[10px] font-black uppercase tracking-widest text-indigo-600">{isOnboarding ? 'Selected Method' : 'Current Method'}</div>
-                    )}
-                  </button>
-
-                  <div className={`p-4 rounded-2xl border-2 shadow-sm min-h-[120px] transition-all ${
-                    formData.publishingMode === 'email_delivery'
-                      ? 'border-indigo-600 bg-indigo-50'
-                      : 'border-slate-100 bg-white'
-                  }`}>
-                    <Mail className="w-5 h-5 text-slate-600 mb-3" />
-                    <div className="text-sm font-bold text-slate-900">Email Delivery</div>
-                    <p className="text-xs text-slate-500 mt-1 leading-relaxed">Receive completed posts in your inbox for manual publishing or review.</p>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setFormData({ ...formData, publishingMode: 'email_delivery' });
-                        setEmailDeliveryMessage(true);
-                      }}
-                      className="mt-3 px-3 py-1.5 rounded-lg bg-slate-50 border border-slate-200 text-xs font-bold text-slate-700 hover:bg-slate-100"
-                    >
-                      Use Email Delivery
-                    </button>
-                    {formData.publishingMode === 'email_delivery' && (
-                      <div className="mt-3 text-[10px] font-black uppercase tracking-widest text-indigo-600">{isOnboarding ? 'Selected Method' : 'Current Method'}</div>
-                    )}
-                  </div>
-                </div>
-
-                {emailDeliveryMessage && (
-                  <div className="p-3 rounded-xl bg-indigo-50 border border-indigo-100 text-xs font-bold text-indigo-700">
-                    We will write and send your posts to your email.
-                  </div>
-                )}
-              </div>
-            )}
-
           </div>
 
-          <div className="border-t border-slate-100 px-5 py-3 flex items-center justify-between bg-white">
-            <div className="text-[10px] font-black text-slate-400 uppercase tracking-widest">Step {currentIndex + 1} of 3</div>
+          <div className="border-t border-slate-100 px-5 py-2.5 flex items-center justify-between bg-white">
+            <div className="text-[10px] font-black text-slate-400 uppercase tracking-widest">Step {currentIndex + 1} of 2</div>
             <div className="flex items-center gap-3">
               {saved && (
                 <div className="flex items-center gap-2 text-emerald-600 text-xs font-bold">
@@ -414,7 +380,7 @@ const Settings: React.FC<SettingsProps> = ({ project, onUpdate, onCreate }) => {
                   Saved
                 </div>
               )}
-              {activeStep !== 'method' ? (
+              {activeStep === 'profile' ? (
                 <button type="button" onClick={goNext} className="px-5 py-2 rounded-xl bg-indigo-600 text-white text-xs font-bold hover:bg-indigo-700 flex items-center gap-2 shadow-lg shadow-indigo-200">
                   Next
                   <ArrowRight className="w-4 h-4" />
@@ -422,7 +388,7 @@ const Settings: React.FC<SettingsProps> = ({ project, onUpdate, onCreate }) => {
               ) : (
                 <button type="submit" disabled={isSaving} className="px-5 py-2 rounded-xl bg-indigo-600 text-white text-xs font-bold hover:bg-indigo-700 disabled:opacity-50 flex items-center gap-2 shadow-lg shadow-indigo-200">
                   {isSaving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
-                  {isOnboarding ? 'Create Project' : 'Save Changes'}
+                  Save Review Project
                 </button>
               )}
             </div>
@@ -440,14 +406,14 @@ const Settings: React.FC<SettingsProps> = ({ project, onUpdate, onCreate }) => {
         >
           <div
             className="w-full max-w-sm rounded-[1.75rem] border border-slate-100 bg-white p-6 text-center shadow-2xl shadow-slate-900/20 animate-in zoom-in-95 fade-in duration-200"
-            onMouseDown={(event) => event.stopPropagation()}
+            onMouseDown={event => event.stopPropagation()}
           >
             <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-2xl bg-emerald-50 text-emerald-600">
               <CheckCircle2 className="h-6 w-6" />
             </div>
             <h2 id="thank-you-title" className="text-xl font-black text-slate-900">Thank You!</h2>
             <p className="mt-2 text-xs leading-relaxed text-slate-500">
-              Your project settings have been saved successfully. Your preferences will now be used for future content generation.
+              Your compliance review settings have been saved successfully. These preferences will guide future claims review workflows.
             </p>
             <button
               type="button"

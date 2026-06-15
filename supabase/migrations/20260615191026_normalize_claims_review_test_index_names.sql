@@ -1,0 +1,7 @@
+alter index if exists ag_claims_review_test.review_assets_project_id_idx rename to idx_review_assets_project_id;
+alter index if exists ag_claims_review_test.review_assets_asset_type_idx rename to idx_review_assets_asset_type;
+alter index if exists ag_claims_review_test.review_assets_created_at_idx rename to idx_review_assets_created_at;
+alter index if exists ag_claims_review_test.review_reports_project_id_idx rename to idx_review_reports_project_id;
+alter index if exists ag_claims_review_test.review_reports_asset_id_idx rename to idx_review_reports_asset_id;
+alter index if exists ag_claims_review_test.review_reports_risk_level_idx rename to idx_review_reports_risk_level;
+alter index if exists ag_claims_review_test.review_reports_created_at_idx rename to idx_review_reports_created_at;

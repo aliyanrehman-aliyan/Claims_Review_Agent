@@ -8,7 +8,9 @@ import {
   ChevronDown, 
   Loader2,
   BarChart3,
-  Settings as SettingsIcon
+  Settings as SettingsIcon,
+  CalendarClock,
+  MonitorPlay
 } from 'lucide-react';
 import { supabase } from './supabaseClient';
 import { Tab, Project } from './types';
@@ -16,6 +18,7 @@ import ComplianceReviewCenter from './pages/ComplianceReviewCenter';
 import ProjectsPage from './pages/Projects';
 import Analytics from './pages/Analytics';
 import Settings from './pages/Settings';
+import MonthlyMonitoring from './pages/MonthlyMonitoring';
 
 const normalizePath = (path: string) => path.replace(/\/+$/, '') || '/';
 
@@ -25,8 +28,13 @@ const getTabFromPath = (path: string): Tab => {
       return 'Projects';
     case '/analytics':
       return 'Analytics';
+    case '/monthly-monitoring':
+    case '/customer-workspace/monthly-monitoring':
+      return 'MonthlyMonitoring';
     case '/settings':
       return 'Settings';
+    case '/demo':
+      return 'Demo';
     case '/customer-workspace':
     case '/customer-workspace/review':
     case '/':
@@ -42,8 +50,12 @@ const getRouteForTab = (tab: Tab) => {
       return '/projects';
     case 'Analytics':
       return '/analytics';
+    case 'MonthlyMonitoring':
+      return '/customer-workspace/monthly-monitoring';
     case 'Settings':
       return '/settings';
+    case 'Demo':
+      return '/demo';
     case 'ReviewCenter':
     default:
       return '/customer-workspace/review';
@@ -73,6 +85,8 @@ const App: React.FC = () => {
   useEffect(() => {
     if (normalizePath(window.location.pathname) === '/') {
       window.history.replaceState(null, '', '/customer-workspace');
+    } else if (normalizePath(window.location.pathname) === '/monthly-monitoring') {
+      window.history.replaceState(null, '', '/customer-workspace/monthly-monitoring');
     }
 
     const handlePopState = () => {
@@ -150,13 +164,14 @@ const App: React.FC = () => {
     { id: 'ReviewCenter', icon: FileText, label: 'Customer Workspace' },
     { id: 'Analytics', icon: BarChart3, label: 'Analytics' },
     { id: 'Settings', icon: SettingsIcon, label: 'Settings' },
+    { id: 'Demo', icon: MonitorPlay, label: 'Demo' },
   ];
 
   const isWorkspaceTab = (tab: Tab) =>
-    tab === 'ReviewCenter';
+    tab === 'ReviewCenter' || tab === 'MonthlyMonitoring';
 
   const requiresProject = (tab: Tab) =>
-    tab === 'ReviewCenter' || tab === 'Analytics';
+    tab === 'ReviewCenter' || tab === 'MonthlyMonitoring' || tab === 'Analytics';
 
   const navigateTo = (tab: Tab, route = getRouteForTab(tab)) => {
     setActiveTab(tab);
@@ -260,12 +275,16 @@ const App: React.FC = () => {
     switch (activeTab) {
       case 'ReviewCenter':
         return <ComplianceReviewCenter project={activeProject} />;
+      case 'MonthlyMonitoring':
+        return <MonthlyMonitoring project={activeProject} />;
       case 'Projects':
         return <ProjectsPage projects={projects} activeProjectId={selectedProjectId || ''} onSelect={(id) => { setSelectedProjectId(id); navigateTo('ReviewCenter', '/customer-workspace/review'); }} onUpdate={handleUpdateProject} />;
       case 'Analytics':
         return <Analytics project={activeProject} />;
       case 'Settings':
         return <Settings project={activeProject} onUpdate={handleUpdateProject} onCreate={(project) => handleAddProject(project, { navigateAfterCreate: false })} />;
+      case 'Demo':
+        return <div />;
       default:
         return <div className="p-20 text-center">Coming Soon</div>;
     }
@@ -282,6 +301,7 @@ const App: React.FC = () => {
           {sidebarItems.map((item) => {
             const itemTab = item.id as Tab;
             const disabled = !activeProject && requiresProject(itemTab);
+            const isActive = item.id === 'ReviewCenter' ? isWorkspaceTab(activeTab) : activeTab === item.id;
 
             return (
               <div key={item.id} className="space-y-1">
@@ -291,7 +311,7 @@ const App: React.FC = () => {
                   className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-colors ${
                     disabled
                       ? 'cursor-not-allowed text-slate-600 opacity-60'
-                      : (item.id === 'ReviewCenter' ? isWorkspaceTab(activeTab) : activeTab === item.id)
+                      : isActive
                         ? 'bg-indigo-600 text-white'
                         : 'hover:bg-slate-800 hover:text-white'
                   }`}
@@ -299,6 +319,22 @@ const App: React.FC = () => {
                   <item.icon className="w-4 h-4" />
                   {item.label}
                 </button>
+                {item.id === 'ReviewCenter' && (
+                  <button
+                    disabled={!activeProject}
+                    onClick={() => navigateTo('MonthlyMonitoring')}
+                    className={`ml-7 w-[calc(100%-1.75rem)] flex items-center gap-2 rounded-lg px-3 py-2 text-xs font-bold transition-colors ${
+                      !activeProject
+                        ? 'cursor-not-allowed text-slate-600 opacity-60'
+                        : activeTab === 'MonthlyMonitoring'
+                          ? 'bg-slate-800 text-white'
+                          : 'text-slate-400 hover:bg-slate-800 hover:text-white'
+                    }`}
+                  >
+                    <CalendarClock className="w-3.5 h-3.5" />
+                    Monthly Monitoring
+                  </button>
+                )}
               </div>
             );
           })}
@@ -338,7 +374,7 @@ const App: React.FC = () => {
             </button>
             <span className="text-slate-300">|</span>
             <div className="text-xs text-slate-500 uppercase tracking-widest font-bold">
-              {isWorkspaceTab(activeTab) ? 'Customer Workspace' : activeTab}
+              {activeTab === 'MonthlyMonitoring' ? 'Customer Workspace / Monthly Monitoring' : isWorkspaceTab(activeTab) ? 'Customer Workspace' : activeTab}
             </div>
           </div>
           <div className="flex items-center gap-4">

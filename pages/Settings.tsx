@@ -40,7 +40,7 @@ const Settings: React.FC<SettingsProps> = ({ project, onUpdate, onCreate }) => {
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [formData, setFormData] = useState(() => getInitialFormData(project));
   const isOnboarding = !project;
-  const displayName = formData.projectName.trim() || (isOnboarding ? 'New Review Project' : project?.name || 'Review Project');
+  const displayName = project?.name || formData.projectName.trim() || (isOnboarding ? 'New Review Project' : 'Review Project');
 
   useEffect(() => {
     setFormData(getInitialFormData(project));
@@ -78,12 +78,6 @@ const Settings: React.FC<SettingsProps> = ({ project, onUpdate, onCreate }) => {
     event.preventDefault();
     setErrorMsg(null);
 
-    if (!formData.projectName.trim()) {
-      setActiveStep('details');
-      setErrorMsg('Please complete the review project name.');
-      return;
-    }
-
     if (formData.websiteUrl.trim()) {
       try {
         new URL(formData.websiteUrl);
@@ -106,7 +100,7 @@ const Settings: React.FC<SettingsProps> = ({ project, onUpdate, onCreate }) => {
     const updatedProject: Project = {
       ...(project || {}),
       id: project?.id || '',
-      name: formData.projectName.trim(),
+      name: project?.name || formData.projectName.trim() || 'Review Project',
       websiteUrl: formData.websiteUrl.trim(),
       niche: formData.industry.trim(),
       location: formData.targetCountry.trim(),
@@ -281,18 +275,7 @@ const Settings: React.FC<SettingsProps> = ({ project, onUpdate, onCreate }) => {
                 </div>
 
                 <div className={`${denseCard} space-y-2`}>
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
-                    <div className="space-y-1">
-                      <div className={`${labelClass} flex items-center gap-1`}>
-                        <span>Review Project Name</span>
-                        <SectionInfo
-                          size="compact"
-                          label="Review Project Name"
-                          description="What this is: the name of this compliance review project. Why we ask: it helps you identify the right workspace. AI use: it labels the review context but does not decide compliance by itself. Required. Example: Wellness Ads Review."
-                        />
-                      </div>
-                      <input required className={inputClass} value={formData.projectName} onChange={event => setFormData({ ...formData, projectName: event.target.value })} />
-                    </div>
+                  <div className="grid grid-cols-1 gap-2">
                     <div className="space-y-1">
                       <div className={`${labelClass} flex items-center gap-1`}>
                         <span>Optional Website URL</span>

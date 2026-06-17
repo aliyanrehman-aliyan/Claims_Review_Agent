@@ -16,4 +16,4 @@ export interface Project {
   apiKey?: string;
 }
 
-export type Tab = 'Projects' | 'ReviewCenter' | 'Analytics' | 'Settings';
+export type Tab = 'Projects' | 'ReviewCenter' | 'MonthlyMonitoring' | 'Analytics' | 'Settings' | 'Demo';
